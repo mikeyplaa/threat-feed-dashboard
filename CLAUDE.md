@@ -113,6 +113,18 @@ hit live APIs in tests).
 
 ## Known constraints / gotchas
 
+- **SQLite needs a busy_timeout or concurrent feed saves hit "database is
+  locked"** (confirmed Nov 2026). `refresh_all()` fans out one
+  `save_snapshot()` call per feed via `asyncio.gather`; each opened its own
+  connection with SQLite's default journal mode, which takes an exclusive
+  lock during a write and fails instantly instead of waiting. Harmless with a
+  handful of feeds, but near-guaranteed to collide once the feed count grows
+  — it surfaced regularly at 14 feeds, misleadingly on whichever feed lost
+  the race, not the one actually at fault. Fixed via a shared `_connect()`
+  helper in `db.py` that sets `PRAGMA busy_timeout` on every connection (so
+  writers queue instead of erroring) plus `PRAGMA journal_mode = WAL` set
+  once in `init_db()`. Don't reintroduce a bare `aiosqlite.connect(DB_PATH)`
+  — always go through `_connect()`.
 - **iboss TLS inspection** re-signs container HTTPS with its own root CA
   (confirmed Nov 2026: every feed failing `self-signed certificate in
   certificate chain` only while the iboss client is on). Fix is trusting the
