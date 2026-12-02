@@ -105,11 +105,18 @@ docker compose down
 
 # syntax check
 python3 -m py_compile backend/app.py backend/feeds.py
+
+# run tests (from backend/)
+pip install -r requirements-dev.txt
+pytest -q
 ```
 
-There are currently no automated tests — see roadmap doc for adding
-pytest coverage of the `fetch_*` functions (mock httpx responses, don't
-hit live APIs in tests).
+`backend/tests/` covers `critical.py` (pure cross-feed ranking logic) and
+`db.py` (SQLite persistence, including a regression test for the concurrent-
+write "database is locked" bug — see Known constraints). Both are pure/local,
+no network. The `fetch_*` functions in `feeds.py` still have no coverage —
+mock `httpx.AsyncClient` responses if adding tests there, don't hit live
+APIs.
 
 ## Known constraints / gotchas
 
