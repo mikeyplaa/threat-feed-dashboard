@@ -8,11 +8,32 @@ cache so the dashboard isn't blank after a container restart.
 
 import json
 import os
+from contextlib import asynccontextmanager
 
 import aiosqlite
 
 DB_PATH = os.environ.get("DB_PATH", "./feeds.db")
 HISTORY_DAYS = 7
+
+# "database is locked" fix: aiosqlite.connect() with no busy_timeout fails
+# instantly (SQLITE_BUSY) instead of waiting when two connections write at
+# once. refresh_all() fans out one save_snapshot() per feed concurrently via
+# asyncio.gather — harmless with a handful of feeds, but the odds of two
+# landing in the same instant climb with every feed added (confirmed Nov
+# 2026 at 14 feeds). WAL mode (set once, persists in the db file) plus a
+# per-connection busy_timeout make concurrent writers queue instead of
+# erroring.
+_BUSY_TIMEOUT_MS = 5000
+
+
+@asynccontextmanager
+async def _connect():
+    db = await aiosqlite.connect(DB_PATH)
+    try:
+        await db.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+        yield db
+    finally:
+        await db.close()
 
 _CREATE_SQL = """
 CREATE TABLE IF NOT EXISTS feed_snapshots (
@@ -32,13 +53,16 @@ async def init_db() -> None:
     db_dir = os.path.dirname(DB_PATH)
     if db_dir:
         os.makedirs(db_dir, exist_ok=True)
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with _connect() as db:
+        # Persists in the db file itself — only needs setting once, but cheap
+        # to re-assert on every startup.
+        await db.execute("PRAGMA journal_mode = WAL")
         await db.executescript(_CREATE_SQL)
         await db.commit()
 
 
 async def save_snapshot(feed_key: str, items: list, fetched_at: str) -> None:
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with _connect() as db:
         await db.execute(
             "INSERT INTO feed_snapshots (feed_key, fetched_at, item_count, items_json) VALUES (?, ?, ?, ?)",
             (feed_key, fetched_at, len(items), json.dumps(items)),
@@ -51,7 +75,7 @@ async def save_snapshot(feed_key: str, items: list, fetched_at: str) -> None:
 
 
 async def load_latest_snapshot(feed_key: str) -> dict | None:
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with _connect() as db:
         async with db.execute(
             "SELECT items_json, fetched_at FROM feed_snapshots "
             "WHERE feed_key = ? ORDER BY fetched_at DESC LIMIT 1",
@@ -64,7 +88,7 @@ async def load_latest_snapshot(feed_key: str) -> dict | None:
 
 
 async def get_daily_counts(feed_key: str, days: int = HISTORY_DAYS) -> list[dict]:
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with _connect() as db:
         async with db.execute(
             """SELECT date(fetched_at) AS day,
                       CAST(AVG(item_count) AS INTEGER) AS avg_items,
