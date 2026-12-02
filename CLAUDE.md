@@ -5,9 +5,13 @@ re-derive architecture decisions on every session.
 
 ## What this is
 
-A self-hosted, single-container personal dashboard that pulls live data
-from public threat intelligence feeds (CISA KEV, NVD, abuse.ch ThreatFox,
-abuse.ch URLhaus) on a schedule and displays them in a browser. Built as a
+A self-hosted, single-container personal dashboard that pulls live data from
+14 public threat intelligence feeds (CISA KEV, NVD, abuse.ch, UK NCSC,
+DShield, and others — see the `FEEDS` registry in `backend/feeds.py` for the
+full, current list) on a 15-minute schedule, plus two on-demand reputation
+lookups (VirusTotal, EmailRep). Every scheduled item carries a cross-feed
+risk score that powers a Top 25 Critical Threats page, alongside the main
+feed dashboard and a live attack-sources map — three pages total. Built as a
 personal project for ongoing threat awareness — not a production SOC tool,
 but written cleanly enough to grow into one.
 
