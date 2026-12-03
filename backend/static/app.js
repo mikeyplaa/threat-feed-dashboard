@@ -45,21 +45,6 @@ function severityClass(sev) {
   return "";
 }
 
-// Map NVD severity strings or raw CVSS scores to canonical bucket labels
-function nvdSeverityLabel(sev) {
-  if (!sev) return "N/A";
-  const s = String(sev).toUpperCase();
-  if (["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(s)) return s;
-  const n = parseFloat(sev);
-  if (!isNaN(n)) {
-    if (n >= 9.0) return "CRITICAL";
-    if (n >= 7.0) return "HIGH";
-    if (n >= 4.0) return "MEDIUM";
-    if (n > 0)   return "LOW";
-  }
-  return "N/A";
-}
-
 function renderColumn(key, feed) {
   const col = document.createElement("div");
   col.className = "column";
@@ -88,14 +73,6 @@ function renderColumn(key, feed) {
 
   const body = document.createElement("div");
   body.className = "column-body";
-
-  // NVD severity donut sits above the item list
-  if (key === "nvd_recent" && !feed.error && feed.items && feed.items.length > 0) {
-    const chartArea = document.createElement("div");
-    chartArea.className = "chart-area";
-    chartArea.innerHTML = `<canvas id="nvd-donut" width="260" height="130"></canvas>`;
-    body.appendChild(chartArea);
-  }
 
   if (feed.error) {
     const err = document.createElement("div");
@@ -128,53 +105,6 @@ function renderColumn(key, feed) {
 
   col.appendChild(body);
   return col;
-}
-
-function initNvdDonut(items) {
-  const canvas = document.getElementById("nvd-donut");
-  if (!canvas) return;
-
-  const buckets = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, "N/A": 0 };
-  for (const item of items) {
-    const label = nvdSeverityLabel(item.severity);
-    buckets[label] = (buckets[label] || 0) + 1;
-  }
-
-  const COLORS = {
-    CRITICAL: "rgba(255,107,107,0.85)",
-    HIGH:     "rgba(255,140,80,0.85)",
-    MEDIUM:   "rgba(255,180,84,0.85)",
-    LOW:      "rgba(79,209,197,0.7)",
-    "N/A":    "rgba(125,143,160,0.4)",
-  };
-
-  const labels = Object.keys(buckets).filter(k => buckets[k] > 0);
-
-  charts.nvd_donut = new Chart(canvas, {
-    type: "doughnut",
-    data: {
-      labels,
-      datasets: [{
-        data: labels.map(l => buckets[l]),
-        backgroundColor: labels.map(l => COLORS[l] || COLORS["N/A"]),
-        borderWidth: 0,
-        hoverOffset: 4,
-      }],
-    },
-    options: {
-      responsive: false,
-      cutout: "65%",
-      plugins: {
-        legend: {
-          position: "right",
-          labels: { color: "#dbe4ec", font: { size: 11 }, boxWidth: 10, padding: 8 },
-        },
-        tooltip: {
-          callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} CVEs` },
-        },
-      },
-    },
-  });
 }
 
 function initSparkline(key, history) {
@@ -224,10 +154,6 @@ async function loadFeeds() {
 
     for (const [key, feed] of Object.entries(data)) {
       board.appendChild(renderColumn(key, feed));
-    }
-
-    if (data.nvd_recent && !data.nvd_recent.error) {
-      initNvdDonut(data.nvd_recent.items || []);
     }
 
     loadSparklines(Object.keys(data));  // async, non-blocking
