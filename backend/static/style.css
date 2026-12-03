@@ -387,14 +387,6 @@ main#board {
   margin-top: 6px;
 }
 
-/* ---- NVD severity donut ---- */
-.chart-area {
-  display: flex;
-  justify-content: center;
-  padding: 12px 0 8px;
-  border-bottom: 1px solid var(--panel-border);
-}
-
 /* ---- SANS ISC InfoCON badge ---- */
 .infocon {
   font-size: 10px;

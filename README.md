@@ -17,8 +17,7 @@ production SOC tool, but written cleanly enough to grow into one.
   Leaflet + OpenStreetMap, no API key)
 - **SQLite persistence** — feed data survives container restarts; history is
   used to drive trend sparklines
-- **Charts** — NVD severity donut (CRITICAL/HIGH/MEDIUM/LOW breakdown) and
-  per-column 7-day sparklines showing item count over time
+- **Charts** — per-column 7-day sparklines showing item count over time
 - **SANS ISC InfoCON badge** — live colour-coded threat level badge
   (green / yellow / orange / red)
 - **Auto-refresh** — UI polls `/api/feeds` every 60 seconds; background
