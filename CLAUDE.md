@@ -118,9 +118,9 @@ pytest -q
 `backend/tests/` covers `critical.py` (pure cross-feed ranking logic) and
 `db.py` (SQLite persistence, including a regression test for the concurrent-
 write "database is locked" bug — see Known constraints). Both are pure/local,
-no network. The `fetch_*` functions in `feeds.py` still have no coverage —
-mock `httpx.AsyncClient` responses if adding tests there, don't hit live
-APIs.
+no network. `test_feeds_sans.py` covers `fetch_sans_isc` entity decoding via
+`httpx.MockTransport` with a synthetic RSS fixture — follow that pattern for
+other `fetch_*` functions (mock responses, don't hit live APIs).
 
 ## Known constraints / gotchas
 
@@ -160,6 +160,12 @@ APIs.
   roughly). If NVD starts 403ing, either back off `REFRESH_INTERVAL_MINUTES`
   in `app.py` or add an NVD API key (free) as a request header in
   `fetch_nvd_recent`.
+- **SANS ISC RSS is HTML-entity-encoded inside CDATA** (confirmed Dec 2026):
+  titles have one layer (`&#x5b;Guest Diary&#x5d;`), `<description>` is
+  mangled past repair (`&&#x23&#x3b;x26&#x3b;…`). `fetch_sans_isc` decodes
+  titles with `html.unescape` and builds detail from `<content:encoded>`
+  (clean), falling back to description only if it decodes without `&#`
+  fragments, else the InfoCON placeholder.
 - **UK NCSC (`fetch_ncsc`) merges two RSS feeds** (news + threat reports).
   RSS aggregators reported the threat-report feed going quiet, so each feed is
   fetched independently and one failing is only logged; the column errors only
