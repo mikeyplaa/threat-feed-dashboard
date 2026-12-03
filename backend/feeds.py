@@ -28,6 +28,7 @@ surfaces as an error card in the dashboard — nothing else breaks.
 
 import os
 import re
+import html
 import json
 import asyncio
 import httpx
@@ -240,7 +241,21 @@ async def fetch_urlhaus_recent(client: httpx.AsyncClient, limit: int = 25):
 # ---------------------------------------------------------------------------
 # SANS Internet Storm Center — threat diary entries via RSS (no auth)
 # The old JSON diary API now returns HTML; RSS is the reliable public feed.
+#
+# The feed's text is HTML-entity-encoded inside CDATA (confirmed Dec 2026):
+# titles carry one layer (`&#x5b;Guest Diary&#x5d;`), and <description> is
+# mangled beyond repair (`&&#x23&#x3b;x26&#x3b;…`, entities of entities with
+# semicolons dropped). <content:encoded> holds the same text cleanly, so detail
+# is built from that, falling back to description only when it decodes clean.
 # ---------------------------------------------------------------------------
+_RSS_CONTENT_ENCODED = "{http://purl.org/rss/1.0/modules/content/}encoded"
+
+
+def _html_to_text(s: str) -> str:
+    """Strip tags first (so encoded `&lt;script&gt;` text survives as text), then decode entities."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
 async def fetch_sans_isc(client: httpx.AsyncClient, limit: int = 20):
     url = "https://isc.sans.edu/rssfeed.xml"
     r = await client.get(url, headers=HEADERS, timeout=TIMEOUT)
@@ -260,10 +275,14 @@ async def fetch_sans_isc(client: httpx.AsyncClient, limit: int = 20):
     )
     out = []
     for item in root.findall(".//item")[:limit]:
-        title = item.findtext("title") or ""
+        title = html.unescape(item.findtext("title") or "").strip()
         link = item.findtext("link") or ""
         pub_date = item.findtext("pubDate")
-        description = re.sub(r"<[^>]+>", "", item.findtext("description") or "").strip()
+        description = _html_to_text(item.findtext(_RSS_CONTENT_ENCODED) or "")
+        if not description:
+            description = _html_to_text(item.findtext("description") or "")
+            if "&#" in description:  # still-broken entity fragments: show nothing rather than garbage
+                description = ""
         # diary ID from URL: .../diary/rss/12345 or .../diary/12345
         diary_id_match = re.search(r"/diary(?:/rss)?/(\d+)", link)
         diary_id = diary_id_match.group(1) if diary_id_match else link
