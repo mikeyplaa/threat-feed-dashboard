@@ -1,4 +1,6 @@
-fastapi==0.115.0
+fastapi==0.168.0
+# Pinned explicitly: <1.3.1 has HIGH CVEs (CVE-2024-47874, CVE-2026-48818, CVE-2026-54283)
+starlette==1.10.0
 uvicorn[standard]==0.30.6
 httpx==0.27.2
 apscheduler==3.10.4

@@ -12,10 +12,23 @@ RUN update-ca-certificates \
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     PIP_CERT=/etc/ssl/certs/ca-certificates.crt
 
+# Pull Debian security fixes newer than the base image (e.g. glibc, OpenSSL);
+# the CI Trivy image scan blocks the push on fixable HIGH/CRITICAL findings.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# Run as an unprivileged user. /data (the compose volume) must stay writable
+# for feeds.db and crowdsec_state.json.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir -p /data \
+ && chown app /data
+USER app
 
 EXPOSE 8070
 
