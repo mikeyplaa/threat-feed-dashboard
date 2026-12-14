@@ -23,14 +23,16 @@ HISTORY_DAYS = 7
 # 2026 at 14 feeds). WAL mode (set once, persists in the db file) plus a
 # per-connection busy_timeout make concurrent writers queue instead of
 # erroring.
-_BUSY_TIMEOUT_MS = 5000
+# PRAGMA values can't be bound as parameters, so this is a fixed literal
+# (5000 ms) rather than a formatted string.
+_BUSY_TIMEOUT_PRAGMA = "PRAGMA busy_timeout = 5000"
 
 
 @asynccontextmanager
 async def _connect():
     db = await aiosqlite.connect(DB_PATH)
     try:
-        await db.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+        await db.execute(_BUSY_TIMEOUT_PRAGMA)
         yield db
     finally:
         await db.close()
