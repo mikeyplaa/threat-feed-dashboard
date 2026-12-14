@@ -17,6 +17,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Run as an unprivileged user. /data (the compose volume) must stay writable
+# for feeds.db and crowdsec_state.json.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir -p /data \
+ && chown app /data
+USER app
+
 EXPOSE 8070
 
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8070"]
