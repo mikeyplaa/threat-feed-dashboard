@@ -13,6 +13,8 @@ Deployment facts:
 - No authentication on the dashboard or API, by design (CLAUDE.md, "Known constraints").
 - Intended reachability: localhost and home network only. Not exposed to the internet (assumed).
 - One operator. No tenants, no accounts, no sessions.
+- The repository is public on GitHub. CI (`.github/workflows/main.yml`) scans and builds every PR and
+  push to `main`, and publishes the image to Docker Hub on pushes to `main`, `v*.*.*` tags and manual runs.
 
 ## Principals
 - P1 Feed sources and their submitters: CISA, NVD, abuse.ch (ThreatFox, URLhaus), OpenPhish,
@@ -29,6 +31,12 @@ Deployment facts:
 - P6 Corporate TLS-inspection proxy (iboss). Controls: TLS termination for all container egress.
   Trusted for: re-signing upstream TLS after validating it (CLAUDE.md, "iboss TLS inspection").
 - P7 Operator. Controls: `.env` API keys, lookup queries, rebuilds. Trusted for: everything.
+- P8 Pull request authors, including forks of the public repository. Controls: every file in the PR,
+  including `backend/Dockerfile`, dependencies and workflow files, which CI checks out and builds.
+  Trusted for: nothing.
+- P9 Third-party CI components: the GitHub Actions used (`actions/*`, `docker/*`,
+  `aquasecurity/trivy-action`) and the `semgrep/semgrep` image. Controls: the code that runs in CI jobs.
+  Trusted for: running as published at the referenced tag or branch (assumed).
 
 ## Assets
 - A1 API keys in the container environment: `ABUSECH_API_KEY`, `OTX_API_KEY`, `CROWDSEC_API_KEY`,
@@ -38,6 +46,8 @@ Deployment facts:
 - A4 Rate-limited and paid quota: VirusTotal, EmailRep, CrowdSec (50/day), NVD (unauthenticated limit).
 - A5 The container and its mounts: `./data` (SQLite, CrowdSec state) and the build context.
 - A6 Lookup inputs: email addresses and indicators the operator submits (personal data under UK GDPR).
+- A7 The Docker Hub publishing credential (`secrets.DOCKERHUB_TOKEN`) and the integrity of published
+  images: anyone who pulls the image runs what CI pushed.
 
 ## Wanted
 - W1 Stored script execution in any page (`index.html`, `critical.html`, `map.html`) from feed or
@@ -52,6 +62,8 @@ Deployment facts:
   Where: S1, S5. (assumed)
 - W6 TLS verification weakened or bypassed, an unpinned dependency, or certificate or secret material
   that git tracks. Where: S6. (assumed)
+- W7 A path where P8 code obtains `DOCKERHUB_TOKEN` or a write-scoped token, or where an image reaches
+  Docker Hub without passing the Semgrep and Trivy gates. Where: S7. Why: A7, public repo. (assumed)
 
 ## Not wanted
 - N1 Missing authentication on the dashboard and API as such.
@@ -142,6 +154,20 @@ Deployment facts:
   - I16 `.env`, `data/` and `backend/certs/*` are never tracked. Enforced: `.gitignore`.
   - I17 Python dependencies are pinned to exact versions. Enforced: `backend/requirements.txt`.
 - sinks: container image, host port binding
+
+### S7 CI pipeline and image publishing
+- paths: `.github/workflows/**`
+- reached by: P7, P8 (pull_request), P9
+- input: PR and branch contents, tags, action and container image references
+- invariants:
+  - I18 The default `GITHUB_TOKEN` is read-only. Enforced: `.github/workflows/main.yml` `permissions: contents: read`.
+  - I19 Docker Hub login and push never run on `pull_request` events.
+    Enforced: `.github/workflows/main.yml` job `build-scan-push`, steps `Log in to Docker Hub` and
+    `Push image` (`if: github.event_name != 'pull_request'`).
+  - I20 An image is pushed only after Semgrep, the Trivy filesystem scan and the Trivy image scan pass
+    with no HIGH/CRITICAL findings. Enforced: `.github/workflows/main.yml` `needs:` chain
+    (`semgrep` -> `source-scan` -> `build-scan-push`) and Trivy `exit-code: "1"`.
+- sinks: `docker/login-action` with `secrets.DOCKERHUB_TOKEN`, `docker/build-push-action` with `push: true`
 
 ## Global invariants
 - G1 No outbound call disables TLS verification (`verify=False`). Enforced: `backend/app.py` and
